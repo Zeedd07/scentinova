@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCart } from '../context/CartContext'
+import { useHomeIntro } from '../context/HomeIntroContext'
 import { useScrollLock } from '../hooks/useScrollLock'
 import { easeOutExpo } from '../lib/motion'
 import { SOCIAL_LINKS } from '../config/site'
@@ -64,12 +65,23 @@ const drawerLink =
 
 export default function Navbar() {
   const { count, setDrawerOpen } = useCart()
+  const { introActive, setIntroActive } = useHomeIntro()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [reduceMotion, setReduceMotion] = useState(false)
   const { pathname, hash } = useLocation()
   const toggleRef = useRef(null)
   const panelRef = useRef(null)
+  const hideForIntro = pathname === '/' && introActive
 
   useScrollLock(menuOpen)
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReduceMotion(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
 
   const closeMenu = useCallback((restoreFocus = false) => {
     setMenuOpen(false)
@@ -80,6 +92,15 @@ export default function Navbar() {
   useEffect(() => {
     setMenuOpen(false)
   }, [pathname, hash])
+
+  // Leaving home mid-intro must never leave other routes without chrome
+  useEffect(() => {
+    if (pathname !== '/' && introActive) setIntroActive(false)
+  }, [pathname, introActive, setIntroActive])
+
+  useEffect(() => {
+    if (hideForIntro) setMenuOpen(false)
+  }, [hideForIntro])
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -121,64 +142,92 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="site-nav fixed inset-x-0 top-0 z-[100] bg-black text-warm-white pt-[env(safe-area-inset-top,0px)]">
-        <div
-          className="site-nav-offer overflow-hidden"
-          style={{ height: 'calc(var(--offer-h) - var(--offer-shift))' }}
-        >
-          <div style={{ transform: 'translateY(calc(-1 * var(--offer-shift)))' }}>
-            <OfferBar />
-          </div>
-        </div>
-        <div className="mx-auto flex h-[var(--nav-h)] max-w-[1600px] items-center px-3 sm:px-6 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-10">
-          <div className="flex shrink-0 items-center justify-start">
-            <MenuToggle
-              open={menuOpen}
-              onClick={() => setMenuOpen((o) => !o)}
-              buttonRef={toggleRef}
-            />
-          </div>
+      <AnimatePresence>
+        {!hideForIntro && (
+          <motion.header
+            key="site-nav"
+            className="site-nav fixed inset-x-0 top-0 z-[100] bg-black text-warm-white pt-[env(safe-area-inset-top,0px)]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35, ease: easeOutExpo }}
+          >
+            <div
+              className="site-nav-offer overflow-hidden"
+              style={{ height: 'calc(var(--offer-h) - var(--offer-shift))' }}
+            >
+              <div style={{ transform: 'translateY(calc(-1 * var(--offer-shift)))' }}>
+                <OfferBar />
+              </div>
+            </div>
+            <div className="mx-auto flex h-[var(--nav-h)] max-w-[1600px] items-center px-3 sm:px-6 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:px-10">
+              <motion.div
+                className="flex shrink-0 items-center justify-start"
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: reduceMotion ? 0.2 : 0.6, ease: easeOutExpo, delay: 0 }}
+              >
+                <MenuToggle
+                  open={menuOpen}
+                  onClick={() => setMenuOpen((o) => !o)}
+                  buttonRef={toggleRef}
+                />
+              </motion.div>
 
-          <BrandLogo onClick={() => closeMenu()} light className="ml-1 min-w-0 md:ml-0 md:justify-self-center" />
+              <motion.div
+                className="ml-1 min-w-0 md:ml-0 md:justify-self-center"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: reduceMotion ? 0.2 : 0.4, ease: easeOutExpo, delay: reduceMotion ? 0 : 0.05 }}
+              >
+                <BrandLogo onClick={() => closeMenu()} light className="min-w-0" />
+              </motion.div>
 
-          <div className="ml-auto flex shrink-0 items-center justify-end gap-2 sm:gap-4 md:ml-0">
-            <Link
-              to="/shop"
-              aria-current={shopActive ? 'page' : undefined}
-              className="inline-flex h-8 shrink-0 items-center rounded-none bg-warm-white px-3 text-[13px] font-medium whitespace-nowrap text-black transition-colors duration-300 outline-none hover:bg-champagne focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-champagne md:hidden"
-            >
-              Buy Now
-            </Link>
-            <Link
-              to="/shop"
-              aria-current={shopActive ? 'page' : undefined}
-              className={`hidden h-9 items-center border px-5 text-[11px] tracking-[0.32em] uppercase transition-colors duration-300 outline-none focus-visible:border-champagne md:inline-flex ${
-                shopActive
-                  ? 'border-champagne text-champagne'
-                  : 'border-white/25 text-warm-white hover:border-champagne hover:text-champagne'
-              }`}
-            >
-              Shop
-            </Link>
-            <button
-              type="button"
-              onClick={openBag}
-              className="relative -mr-2 flex h-11 w-11 items-center justify-center border-0 bg-transparent text-warm-white transition-colors hover:text-champagne focus-visible:outline focus-visible:outline-1 focus-visible:outline-champagne"
-              aria-label={`Bag, ${count} ${count === 1 ? 'item' : 'items'}`}
-            >
-              <ThiingsIcon name="shopping-bag" alt="" className="h-7 w-7" />
-              {count > 0 && (
-                <span className="absolute top-1.5 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-scent-red px-1 text-[10px] leading-none font-medium text-warm-white tabular-nums">
-                  {count > 99 ? '99+' : count}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      </header>
+              <motion.div
+                className="ml-auto flex shrink-0 items-center justify-end gap-2 sm:gap-4 md:ml-0"
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: reduceMotion ? 0.2 : 0.6, ease: easeOutExpo, delay: reduceMotion ? 0 : 0.08 }}
+              >
+                <Link
+                  to="/shop"
+                  aria-current={shopActive ? 'page' : undefined}
+                  className="inline-flex h-8 shrink-0 items-center rounded-none bg-warm-white px-3 text-[13px] font-medium whitespace-nowrap text-black transition-colors duration-300 outline-none hover:bg-champagne focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-champagne md:hidden"
+                >
+                  Buy Now
+                </Link>
+                <Link
+                  to="/shop"
+                  aria-current={shopActive ? 'page' : undefined}
+                  className={`hidden h-9 items-center border px-5 text-[11px] tracking-[0.32em] uppercase transition-colors duration-300 outline-none focus-visible:border-champagne md:inline-flex ${
+                    shopActive
+                      ? 'border-champagne text-champagne'
+                      : 'border-white/25 text-warm-white hover:border-champagne hover:text-champagne'
+                  }`}
+                >
+                  Shop
+                </Link>
+                <button
+                  type="button"
+                  onClick={openBag}
+                  className="relative -mr-2 flex h-11 w-11 items-center justify-center border-0 bg-transparent text-warm-white transition-colors hover:text-champagne focus-visible:outline focus-visible:outline-1 focus-visible:outline-champagne"
+                  aria-label={`Bag, ${count} ${count === 1 ? 'item' : 'items'}`}
+                >
+                  <ThiingsIcon name="shopping-bag" alt="" className="h-7 w-7" />
+                  {count > 0 && (
+                    <span className="absolute top-1.5 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-scent-red px-1 text-[10px] leading-none font-medium text-warm-white tabular-nums">
+                      {count > 99 ? '99+' : count}
+                    </span>
+                  )}
+                </button>
+              </motion.div>
+            </div>
+          </motion.header>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
-        {menuOpen && (
+        {menuOpen && !hideForIntro && (
           <>
             <motion.div
               key="menu-overlay"

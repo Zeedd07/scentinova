@@ -8,17 +8,15 @@ import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import gsap from 'gsap'
 import { isFrameDrawable, frameSize } from '../hooks/useFrameSequence'
+import { useHomeIntro } from '../context/HomeIntroContext'
 import { chapterAt } from '../data/storyChapters'
+import { DESKTOP_STOPS, MOBILE_STOPS } from '../lib/heroFrames'
 import Particles from './Particles'
 import { useLenis } from './SmoothScroll'
-import { easeOutExpo, fadeUp } from '../lib/motion'
+import { easeOutExpo } from '../lib/motion'
 import { pinnedHeaderHeight, smoothScrollTo } from '../lib/smoothScroll'
 
 const BG = '#0d0c0b'
-
-/** Frames each scroll / swipe moves between, in order. */
-const MOBILE_STOPS = [1, 106, 175, 263, 350, 430, 600]
-const DESKTOP_STOPS = [1, 160, 425, 550, 600]
 const MAX_BEAT_SECONDS = 2.8
 /** The closing beat stays short: the page moves on to the collection as soon as it ends. */
 const FINAL_BEAT_SECONDS = 1.6
@@ -145,10 +143,153 @@ function ScrollGauge({ ref, label, initial }) {
   )
 }
 
+/** Mist droplets — long throw from the atomiser (leftward spray fan). */
+const LOADER_MIST = [
+  { dx: -28, dy: -14, r: 1.6, delay: 0 },
+  { dx: -42, dy: -6, r: 2.3, delay: 0.1 },
+  { dx: -36, dy: 8, r: 1.5, delay: 0.2 },
+  { dx: -54, dy: -16, r: 1.9, delay: 0.28 },
+  { dx: -62, dy: 2, r: 2.6, delay: 0.38 },
+  { dx: -48, dy: 14, r: 1.7, delay: 0.48 },
+  { dx: -72, dy: -8, r: 2.2, delay: 0.58 },
+  { dx: -58, dy: 10, r: 1.4, delay: 0.68 },
+  { dx: -80, dy: -2, r: 2.0, delay: 0.78 },
+  { dx: -44, dy: -20, r: 1.3, delay: 0.9 },
+  { dx: -68, dy: 16, r: 1.8, delay: 1.0 },
+  { dx: -88, dy: 4, r: 2.4, delay: 1.12 },
+]
+
+/** Keep the bottle on screen long enough to read, even when frames are cached. */
+const LOADER_MIN_MS = 1800
+const LOADER_HOLD_AFTER_READY_MS = 900
+/** Single dissolve over the already-finished hero layout. */
+const LOADER_EXIT_MS = 800
+
+/**
+ * Design D — atelier mist orbit.
+ * Golden mist sprays from the nozzle; --p draws a champagne ring around the flacon.
+ */
+function HeroLoaderBottle({ progress }) {
+  const id = useId().replace(/:/g, '')
+  const p = Math.max(0, Math.min(1, progress))
+  return (
+    <div
+      className="hero-loader-bottle"
+      style={{ '--p': p }}
+      data-misting={p < 0.995 ? 'true' : 'false'}
+      aria-hidden
+    >
+      <svg viewBox="0 0 40 74" className="h-28 w-auto overflow-visible sm:h-36" aria-hidden>
+        <defs>
+          <linearGradient id={`${id}-cap`} x1="0" x2="1">
+            <stop offset="0" stopColor="#7d5e22" />
+            <stop offset="0.35" stopColor="#f3e2b3" />
+            <stop offset="0.6" stopColor="#c9a24a" />
+            <stop offset="1" stopColor="#6e521d" />
+          </linearGradient>
+          <linearGradient id={`${id}-glass`} x1="0" x2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0.11" />
+            <stop offset="0.45" stopColor="#fff" stopOpacity="0.02" />
+            <stop offset="1" stopColor="#fff" stopOpacity="0.07" />
+          </linearGradient>
+          <linearGradient id={`${id}-liquid`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#f0d58f" />
+            <stop offset="0.3" stopColor="#d4af5a" />
+            <stop offset="1" stopColor="#9a7428" />
+          </linearGradient>
+          <clipPath id={`${id}-body`}>
+            <rect x="5" y="25" width="30" height="46" rx="5" />
+          </clipPath>
+        </defs>
+
+        <g className="hero-loader-spray">
+          {LOADER_MIST.map((m, i) => (
+            <circle
+              key={i}
+              className="hero-loader-mist"
+              cx="15.5"
+              cy="21.5"
+              r={m.r}
+              fill="#f3e2b3"
+              style={{ '--dx': `${m.dx}px`, '--dy': `${m.dy}px`, '--delay': `${m.delay}s` }}
+            />
+          ))}
+        </g>
+
+        <rect x="11" y="1" width="18" height="15" rx="2" fill={`url(#${id}-cap)`} />
+        {CAP_KNURLS.map((x) => (
+          <line key={x} x1={x} y1="3" x2={x} y2="14" stroke="#000" strokeOpacity="0.22" strokeWidth="0.6" />
+        ))}
+        <rect x="13" y="16" width="14" height="3" fill="#a8842f" />
+        <rect x="15.5" y="19" width="9" height="5" fill="#fff" fillOpacity="0.06" stroke="#c9a24a" strokeOpacity="0.5" strokeWidth="0.6" />
+        <circle cx="15.5" cy="21.5" r="0.7" fill="#0d0c0b" stroke="#c9a24a" strokeOpacity="0.6" strokeWidth="0.3" />
+
+        <rect x="4" y="24" width="32" height="48" rx="6" fill="#141210" fillOpacity="0.78" />
+        <g clipPath={`url(#${id}-body)`}>
+          <rect
+            className="hero-loader-liquid"
+            x="5"
+            y="25"
+            width="30"
+            height="46"
+            fill={`url(#${id}-liquid)`}
+          />
+        </g>
+        <rect x="4" y="24" width="32" height="48" rx="6" fill={`url(#${id}-glass)`} stroke="#d4af5a" strokeOpacity="0.68" strokeWidth="0.9" />
+        <rect x="7.5" y="27.5" width="25" height="41" rx="3.5" fill="none" stroke="#fff" strokeOpacity="0.09" strokeWidth="0.6" />
+        <rect x="11" y="41" width="18" height="13" rx="1" fill="#0d0c0b" fillOpacity="0.72" stroke="#c9a24a" strokeOpacity="0.65" strokeWidth="0.6" />
+        <line x1="14" y1="47.5" x2="26" y2="47.5" stroke="#c9a24a" strokeOpacity="0.55" strokeWidth="0.5" />
+        <line x1="8" y1="30" x2="8" y2="62" stroke="#fff" strokeOpacity="0.26" strokeWidth="0.9" strokeLinecap="round" />
+      </svg>
+    </div>
+  )
+}
+
+function HeroLoader({ progress, reduceMotion }) {
+  const pct = Math.max(0, Math.min(100, Math.round(progress * 100)))
+  return (
+    <motion.div
+      className="absolute inset-0 z-[20] flex flex-col items-center justify-center bg-[#0d0c0b] px-6 will-change-[opacity,transform,filter]"
+      initial={false}
+      exit={
+        reduceMotion
+          ? { opacity: 0, transition: { duration: 0.12 } }
+          : {
+              opacity: 0,
+              filter: 'blur(8px)',
+              transition: { duration: LOADER_EXIT_MS / 1000, ease: easeOutExpo },
+            }
+      }
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      aria-label={`Preparing the story, ${pct} percent`}
+    >
+      <HeroLoaderBottle progress={progress} />
+      <motion.p
+        className="mt-8 text-[10px] tracking-[0.42em] text-sand/70 uppercase sm:text-[11px]"
+        exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+        transition={{ duration: 0.45, ease: easeOutExpo }}
+      >
+        Preparing the story
+      </motion.p>
+      <motion.p
+        className="mt-3 tabular-nums text-[10px] tracking-[0.28em] text-warm-white/40"
+        exit={reduceMotion ? undefined : { opacity: 0 }}
+        transition={{ duration: 0.4, ease: easeOutExpo }}
+      >
+        {pct}%
+      </motion.p>
+    </motion.div>
+  )
+}
+
 export default function Hero({
   getFrame,
   getExactFrame,
   priorityReady,
+  priorityLoaded = 0,
+  priorityTotal = 0,
   totalFrames,
   isMobile,
 }) {
@@ -156,6 +297,7 @@ export default function Hero({
   const stickyRef = useRef(null)
   const canvasRef = useRef(null)
   const lenis = useLenis()
+  const { setIntroActive } = useHomeIntro()
 
   const frameState = useRef({
     current: 1,
@@ -187,20 +329,56 @@ export default function Hero({
   const showEndCtaRef = useRef(false)
 
   const [ready, setReady] = useState(false)
+  const [showLoader, setShowLoader] = useState(true)
   const [chapter, setChapter] = useState(null)
   const [showEndCta, setShowEndCta] = useState(false)
+  const [reduceMotion, setReduceMotion] = useState(false)
+  const readyRef = useRef(false)
+  const loaderShownAtRef = useRef(
+    typeof performance !== 'undefined' ? performance.now() : Date.now(),
+  )
 
   useEffect(() => {
     lenisRef.current = lenis
   }, [lenis])
 
   useEffect(() => {
-    if (priorityReady || isMobile) {
-      const t = setTimeout(() => setReady(true), 220)
-      return () => clearTimeout(t)
+    setIntroActive(true)
+    return () => setIntroActive(false)
+  }, [setIntroActive])
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReduceMotion(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    if (!priorityReady) {
+      setReady(false)
+      setShowLoader(true)
+      readyRef.current = false
+      setIntroActive(true)
+      loaderShownAtRef.current =
+        typeof performance !== 'undefined' ? performance.now() : Date.now()
+      return undefined
     }
-    return undefined
-  }, [priorityReady, isMobile])
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    const elapsed = now - loaderShownAtRef.current
+    const minMs = reduceMotion ? 500 : LOADER_MIN_MS
+    const holdMs = reduceMotion ? 200 : LOADER_HOLD_AFTER_READY_MS
+    const wait = Math.max(holdMs, minMs - elapsed)
+    const dismissTimer = window.setTimeout(() => {
+      // One finished hero under the dissolve: nav + framed canvas + copy together
+      setReady(true)
+      readyRef.current = true
+      setShowLoader(false)
+      setIntroActive(false)
+    }, wait)
+    return () => window.clearTimeout(dismissTimer)
+  }, [priorityReady, reduceMotion, setIntroActive])
 
   // ── Canvas + single RAF loop ──────────────────────────────────────────
   useEffect(() => {
@@ -447,7 +625,7 @@ export default function Hero({
 
     const stops = (isMobile ? MOBILE_STOPS : DESKTOP_STOPS).map((f) => Math.min(f, totalFrames))
     const last = stops.length - 1
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const preferReduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const playhead = { frame: stops[0] }
     let stop = 0
     let tween = null
@@ -463,8 +641,10 @@ export default function Hero({
     const playing = () => Boolean(tween?.isActive())
     const canStep = (dir) => stop + dir >= 0 && stop + dir <= last
     const leave = () => goToCollection(lenisRef.current)
+    const interactive = () => readyRef.current && priorityReady
 
     const step = (dir) => {
+      if (!interactive()) return
       // Past the last beat, a forward gesture goes straight to the collection
       if (dir > 0 && stop === last) {
         if (!playing()) leave()
@@ -480,7 +660,7 @@ export default function Hero({
       const duration = Math.min(MAX_BEAT_SECONDS, 0.7 + distance * 0.009)
       tween = gsap.to(playhead, {
         frame: stops[stop],
-        duration: reduceMotion ? 0.35 : final ? Math.min(FINAL_BEAT_SECONDS, duration) : duration,
+        duration: preferReduce ? 0.35 : final ? Math.min(FINAL_BEAT_SECONDS, duration) : duration,
         // Mid-flight retargets keep their momentum instead of easing in again
         ease: wasPlaying ? 'power2.out' : 'power1.inOut',
         onUpdate: syncFrame,
@@ -490,6 +670,7 @@ export default function Hero({
 
     // The story owns the gesture only while the hero fills the screen; going back past the first beat lets the page scroll
     const owns = (dir) =>
+      interactive() &&
       window.scrollY <= 2 &&
       document.documentElement.style.overflow !== 'hidden' &&
       (canStep(dir) || playing() || (dir > 0 && Boolean(document.getElementById('collection'))))
@@ -510,6 +691,11 @@ export default function Hero({
 
     const onTouchMove = (e) => {
       if (!touch) return
+      // Hold the viewport still while the story frames are still loading
+      if (!interactive() && window.scrollY <= 2 && e.cancelable) {
+        e.preventDefault()
+        return
+      }
       const t = e.touches[0]
       const dx = t.clientX - touch.x
       touch.dy = touch.y - t.clientY
@@ -549,6 +735,11 @@ export default function Hero({
     const onWheel = (e) => {
       if (e.ctrlKey || !inScope(e.target)) return
       const dir = e.deltaY > 0 ? 1 : -1
+      if (!interactive() && window.scrollY <= 2) {
+        e.preventDefault()
+        e.lenisStopPropagation = true
+        return
+      }
       if (!wheelBurst && !owns(dir)) return
       e.preventDefault()
       // Lenis skips events flagged like this, so it doesn't smooth-scroll the page underneath
@@ -597,7 +788,7 @@ export default function Hero({
       window.removeEventListener('wheel', onWheel, opts)
       window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [isMobile, totalFrames])
+  }, [isMobile, totalFrames, priorityReady])
 
   const scrollToCollection = (e) => {
     e.preventDefault()
@@ -635,6 +826,22 @@ export default function Hero({
         <div className={isMobile ? 'relative min-h-0 flex-1' : 'relative h-full w-full'}>
           <div className="pointer-events-none absolute inset-0 z-0 bg-luxury-dark" />
 
+          <AnimatePresence>
+            {showLoader && (
+              <HeroLoader
+                key="hero-loader"
+                reduceMotion={reduceMotion}
+                progress={
+                  priorityTotal > 0
+                    ? priorityLoaded / priorityTotal
+                    : priorityReady
+                      ? 1
+                      : 0
+                }
+              />
+            )}
+          </AnimatePresence>
+
           <canvas
             ref={canvasRef}
             className="absolute inset-0 z-[1] h-full w-full"
@@ -670,21 +877,47 @@ export default function Hero({
               {ready && (
                 <motion.div
                   className="max-w-[15rem] pointer-events-auto text-left sm:max-w-md"
-                  initial={fadeUp.initial}
-                  animate={fadeUp.animate}
-                  transition={{ duration: 1.05, ease: easeOutExpo }}
+                  initial="hidden"
+                  animate="show"
+                  variants={{
+                    hidden: {},
+                    show: {
+                      transition: { staggerChildren: 0.1, delayChildren: 0.08 },
+                    },
+                  }}
                 >
-                  <p className="mb-2 text-[8px] whitespace-nowrap tracking-[0.3em] text-sand/80 uppercase sm:mb-5 sm:text-[11px] sm:tracking-[0.42em] sm:text-sand">
+                  <motion.p
+                    className="mb-2 text-[8px] whitespace-nowrap tracking-[0.3em] text-sand/80 uppercase sm:mb-5 sm:text-[11px] sm:tracking-[0.42em] sm:text-sand"
+                    variants={{
+                      hidden: reduceMotion ? { opacity: 0 } : { opacity: 0, y: 32 },
+                      show: { opacity: 1, y: 0 },
+                    }}
+                    transition={{ duration: reduceMotion ? 0.25 : 0.95, ease: easeOutExpo }}
+                  >
                     SCENTINOVA · Heavenly Crafted
-                  </p>
-                  <h1 className="font-display text-[1.6rem] leading-[1.1] text-warm-white sm:text-5xl lg:text-6xl">
+                  </motion.p>
+                  <motion.h1
+                    className="font-display text-[1.6rem] leading-[1.1] text-warm-white sm:text-5xl lg:text-6xl"
+                    variants={{
+                      hidden: reduceMotion ? { opacity: 0 } : { opacity: 0, y: 36 },
+                      show: { opacity: 1, y: 0 },
+                    }}
+                    transition={{ duration: reduceMotion ? 0.25 : 1.05, ease: easeOutExpo }}
+                  >
                     Fragrance as
                     <br />
                     <span className="text-champagne">presence.</span>
-                  </h1>
-                  <p className="mt-6 hidden max-w-sm text-[15px] leading-relaxed text-sand/95 sm:block">
+                  </motion.h1>
+                  <motion.p
+                    className="mt-6 hidden max-w-sm text-[15px] leading-relaxed text-sand/95 sm:block"
+                    variants={{
+                      hidden: reduceMotion ? { opacity: 0 } : { opacity: 0, y: 32 },
+                      show: { opacity: 1, y: 0 },
+                    }}
+                    transition={{ duration: reduceMotion ? 0.25 : 1.0, ease: easeOutExpo }}
+                  >
                     Signatures in crystal and gold - a private hour that stays.
-                  </p>
+                  </motion.p>
 
                   <AnimatePresence mode="wait">
                     {chapter && progressRef.current > 0.08 && !showEndCta && (
@@ -701,7 +934,14 @@ export default function Hero({
                     )}
                   </AnimatePresence>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-4 sm:mt-10 sm:gap-5">
+                  <motion.div
+                    className="mt-4 flex flex-wrap items-center gap-4 sm:mt-10 sm:gap-5"
+                    variants={{
+                      hidden: reduceMotion ? { opacity: 0 } : { opacity: 0, y: 32 },
+                      show: { opacity: 1, y: 0 },
+                    }}
+                    transition={{ duration: reduceMotion ? 0.25 : 0.95, ease: easeOutExpo }}
+                  >
                     <Link
                       to="/shop"
                       className="btn-luxury inline-flex items-center gap-2 border border-champagne/50 px-4 py-2 whitespace-nowrap text-warm-white max-sm:text-[9.5px]! max-sm:tracking-[0.2em]! sm:gap-3 sm:px-8 sm:py-3.5"
@@ -709,7 +949,7 @@ export default function Hero({
                       Discover the collection
                       <span aria-hidden>→</span>
                     </Link>
-                  </div>
+                  </motion.div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -719,7 +959,8 @@ export default function Hero({
             className="pointer-events-none absolute inset-0 z-[6]"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: ready ? 1 : 0, y: ready ? 0 : 8 }}
-            transition={{ delay: 1.1, duration: 0.8, ease: easeOutExpo }}
+            transition={{ delay: ready ? 0.08 : 0, duration: 0.55, ease: easeOutExpo }}
+            aria-hidden={!ready}
           >
             <div className={`absolute right-5 sm:right-10 ${isMobile ? 'bottom-[3.25rem]' : 'bottom-7'}`}>
               <ScrollGauge ref={gaugeRef} label={isMobile ? 'Swipe' : 'Scroll'} initial={progressRef.current} />
@@ -727,7 +968,9 @@ export default function Hero({
             <button
               type="button"
               onClick={scrollToCollection}
-              className={`pointer-events-auto absolute inset-x-0 mx-auto w-max uppercase text-warm-white/40 ${
+              tabIndex={ready ? 0 : -1}
+              disabled={!ready}
+              className={`pointer-events-auto absolute inset-x-0 mx-auto w-max uppercase text-warm-white/40 disabled:pointer-events-none ${
                 isMobile
                   ? 'bottom-2 px-3 py-1.5 text-[8.5px] tracking-[0.32em]'
                   : 'bottom-1 px-2 py-0.5 text-[8px] tracking-[0.22em]'

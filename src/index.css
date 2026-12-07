@@ -185,6 +185,53 @@ html.has-offer-bar {
   }
 }
 
+/* Hero frame loader: misting flacon (Design D, rings removed) */
+.hero-loader-bottle svg {
+  filter: drop-shadow(0 10px 26px rgb(0 0 0 / 0.55));
+}
+.hero-loader-liquid {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scaleY(calc(0.22 + var(--p, 0) * 0.78));
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hero-loader-mist {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.hero-loader-bottle[data-misting='true'] .hero-loader-mist {
+  animation: hero-loader-mist-puff 2.9s ease-out var(--delay) infinite;
+}
+@keyframes hero-loader-mist-puff {
+  0% {
+    transform: translate(0, 0) scale(0.2);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  55% {
+    opacity: 0.55;
+  }
+  100% {
+    /* 1.45× throw so the spray reads farther from the nozzle */
+    transform: translate(calc(var(--dx) * 1.45), calc(var(--dy) * 1.45)) scale(3.1);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-loader-liquid {
+    transition: none;
+  }
+  .hero-loader-bottle[data-misting='true'] .hero-loader-mist {
+    animation: none;
+  }
+  .hero-loader-mist {
+    opacity: 0;
+  }
+}
+
 /* Product gallery: swipe track without a visible scrollbar */
 .product-gallery-track {
   scrollbar-width: none;

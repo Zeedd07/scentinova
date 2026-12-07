@@ -12,6 +12,7 @@ import {
 } from 'react-router-dom'
 import { CartProvider } from './context/CartContext'
 import { CatalogProvider } from './context/CatalogContext'
+import { HomeIntroProvider } from './context/HomeIntroContext'
 import MotionProvider from './components/MotionProvider'
 import SmoothScroll, { useLenis } from './components/SmoothScroll'
 import { pinnedHeaderHeight, smoothScrollTo } from './lib/smoothScroll'
@@ -116,7 +117,9 @@ export default function App() {
       <MotionProvider>
         <CatalogProvider>
           <CartProvider>
-            <AppShell />
+            <HomeIntroProvider>
+              <AppShell />
+            </HomeIntroProvider>
           </CartProvider>
         </CatalogProvider>
       </MotionProvider>
